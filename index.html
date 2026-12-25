@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>18번 운행 중간시간 알림이</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #131c2e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: #24324d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1e293b;
+      color: var(--accent);
+    }
+    .date-line { font-size: 20px; font-weight: 800; }
+    .clock { font-size: 38px; font-weight: 800; letter-spacing: 1px; margin-top: 6px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    button, select {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    button.primary { background: var(--accent); color: #06121d; font-weight: 700; border: none; }
+    button.danger { background: var(--danger); color: #fff; font-weight: 700; border: none; }
+    .full { width: 100%; }
+    .alert-banner {
+      display: none;
+      background: #3b0d14;
+      border: 1px solid var(--danger);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .alert-banner.active { display: block; }
+    .grid-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .time-box {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .time-box strong { display: block; font-size: 18px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="alertBanner" class="alert-banner">
+      <div id="alertText" style="font-weight:800; margin-bottom:10px;">출발 10분 전 벨소리</div>
+      <button id="dismissRingBtn" class="danger full" type="button">확인 (벨소리 끄기)</button>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div id="dateText" class="date-line">날짜 불러오는 중...</div>
+        <span id="dayBadge" class="badge">확인 중</span>
+      </div>
+      <div id="clockText" class="clock">00:00:00</div>
+      <div class="row" style="justify-content:space-between; margin-top:10px;">
+        <div id="weatherText" class="muted">날씨 불러오는 중...</div>
+        <button id="refreshWeatherBtn" type="button">새로고침</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px;">
+        <select id="routeMode" style="flex:1;">
+          <option value="jangdeung">장등 기준 (+45 / +60 / +85)</option>
+          <option value="hanam">하남고 기준 (+40 / +60 / +85)</option>
+        </select>
+        <button id="toggleMonitorBtn" class="primary" type="button">모니터링 시작</button>
+      </div>
+
+      <div class="grid-times">
+        <div class="time-box"><span class="muted">1차 중간</span><strong id="mid1">--:--</strong></div>
+        <div class="time-box"><span class="muted">2차 중간</span><strong id="mid2">--:--</strong></div>
+        <div class="time-box"><span class="muted">목표 종료</span><strong id="endTime">--:--</strong></div>
+      </div>
+
+      <div id="nextDepartInfo" class="muted" style="margin-top:10px;">다음 출발 기준 계산 중...</div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px;">
+        <select id="ringtoneSelect" style="flex:1;">
+          <option value="classic">클래식 차임</option>
+          <option value="arpeggio">경쾌한 아르페지오</option>
+          <option value="phone">전화벨 스타일</option>
+          <option value="dingdong">부드러운 딩동</option>
+          <option value="station">역 구내 안내 차임</option>
+          <option value="urgent">긴급 2단 벨</option>
+          <option value="musicbox">오르골 멜로디</option>
+        </select>
+        <button id="previewRingBtn" type="button">벨소리 듣기</button>
+        <button id="testPre10Btn" type="button">10분전 테스트</button>
+      </div>
+      <button id="soundTestBtn" class="full" type="button">🔊 소리 테스트</button>
+    </div>
+  </div>
+
+  <script>
+    const HOLIDAYS_2026 = new Set([
+      "2026-01-01","2026-02-16","2026-02-17","2026-02-18","2026-03-01","2026-03-02",
+      "2026-05-05","2026-05-24","2026-05-25","2026-08-15","2026-08-17","2026-09-24",
+      "2026-09-25","2026-09-26","2026-10-03","2026-10-05","2026-10-09","2026-12-25"
+    ]);
+
+    const SCHEDULE = {
+      weekday: ["05:40","06:05","06:30","07:00","07:35","08:10","08:50","09:30","10:15","11:00","11:50","12:40","13:30","14:20","15:10","16:00","16:50","17:40","18:30","19:20","20:10","21:00","21:50"],
+      weekend: ["06:00","06:35","07:10","07:50","08:30","09:15","10:00","10:50","11:40","12:30","13:20","14:10","15:00","15:50","16:40","17:30","18:20","19:10","20:00","20:50","21:40"]
+    };
+
+    let audioCtx = null;
+    let ringTimer = null;
+    let monitoring = false;
+    let firedKeys = new Set();
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playTone(freq, duration, delay = 0, type = "sine", gainVal = 0.18) {
+      ensureAudio();
+      const now = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    }
+
+    function playRingPattern(kind) {
+      const patterns = {
+        classic:  [[523.25,0.18,0],[659.25,0.18,0.2],[783.99,0.25,0.4]],
+        arpeggio: [[440,0.12,0],[554.37,0.12,0.13],[659.25,0.12,0.26],[880,0.22,0.39]],
+        phone:    [[880,0.09,0],[987.77,0.09,0.11],[880,0.09,0.28],[987.77,0.09,0.39]],
+        dingdong: [[783.99,0.25,0],[587.33,0.35,0.28]],
+        station:  [[659.25,0.16,0],[587.33,0.16,0.18],[523.25,0.16,0.36],[783.99,0.28,0.54]],
+        urgent:   [[987.77,0.11,0],[987.77,0.11,0.15],[783.99,0.11,0.36],[783.99,0.11,0.51]],
+        musicbox: [[523.25,0.15,0],[659.25,0.15,0.16],[783.99,0.15,0.32],[1046.5,0.3,0.48]]
+      };
+      (patterns[kind] || patterns.classic).forEach(([f, d, t]) => playTone(f, d, t, "triangle", 0.22));
+    }
+
+    function startRingtone(message = "출발 10분 전 벨소리") {
+      const kind = document.getElementById("ringtoneSelect").value;
+      localStorage.setItem("bus18_ringtone", kind);
+      document.getElementById("alertText").textContent = message;
+      document.getElementById("alertBanner").classList.add("active");
+      stopRingTimerOnly();
+      playRingPattern(kind);
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+      ringTimer = setInterval(() => {
+        playRingPattern(kind);
+        if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+      }, 1400);
+    }
+
+    function stopRingTimerOnly() {
+      if (ringTimer) {
+        clearInterval(ringTimer);
+        ringTimer = null;
+      }
+    }
+
+    function stopRingtone() {
+      stopRingTimerOnly();
+      if (navigator.vibrate) navigator.vibrate(0);
+      document.getElementById("alertBanner").classList.remove("active");
+    }
+
+    function formatDateKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function isWeekendOrHoliday(d) {
+      const dow = d.getDay();
+      return dow === 0 || dow === 6 || HOLIDAYS_2026.has(formatDateKey(d));
+    }
+
+    function addMinutes(hm, mins) {
+      const [h, m] = hm.split(":").map(Number);
+      const total = (h * 60 + m + mins + 1440) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    }
+
+    function updateClockAndSchedule() {
+      const now = new Date();
+      const weekNames = ["일","월","화","수","목","금","토"];
+      const key = formatDateKey(now);
+      const isHoliday = HOLIDAYS_2026.has(key);
+      const isWeekendSchedule = isWeekendOrHoliday(now);
+
+      document.getElementById("dateText").textContent = `${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${weekNames[now.getDay()]})`;
+      document.getElementById("dayBadge").textContent = isHoliday ? "공휴일(주말)" : (isWeekendSchedule ? "주말" : "평일");
+      document.getElementById("clockText").textContent = now.toTimeString().slice(0, 8);
+
+      const list = isWeekendSchedule ? SCHEDULE.weekend : SCHEDULE.weekday;
+      const nowHM = now.toTimeString().slice(0, 5);
+      const nextDep = list.find(t => t >= nowHM) || list[0];
+      const mode = document.getElementById("routeMode").value;
+      const m1 = mode === "jangdeung" ? 45 : 40;
+
+      document.getElementById("mid1").textContent = addMinutes(nextDep, m1);
+      document.getElementById("mid2").textContent = addMinutes(nextDep, 60);
+      document.getElementById("endTime").textContent = addMinutes(nextDep, 85);
+      document.getElementById("nextDepartInfo").textContent = `기준 출발 시각: ${nextDep} (${isWeekendSchedule ? "주말/공휴일 시간표" : "평일 시간표"})`;
+
+      if (monitoring) {
+        for (const dep of list) {
+          const pre10 = addMinutes(dep, -10);
+          const fireKey = `${key}_${dep}_pre10`;
+          if (pre10 === nowHM && now.getSeconds() === 0 && !firedKeys.has(fireKey)) {
+            firedKeys.add(fireKey);
+            startRingtone(`${dep} 출발 10분 전 벨소리 (직접 해제 필요)`);
+          }
+        }
+      }
+    }
+
+    async function loadWeather() {
+      try {
+        const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=35.016&longitude=126.921&current=temperature_2m,relative_humidity_2m,wind_speed_10m");
+        const data = await res.json();
+        const c = data.current;
+        document.getElementById("weatherText").textContent = `나주·광주 인근 ${c.temperature_2m}°C · 습도 ${c.relative_humidity_2m}% · 풍속 ${c.wind_speed_10m}km/h`;
+      } catch {
+        document.getElementById("weatherText").textContent = "날씨 조회 실패 (오프라인 또는 네트워크 확인)";
+      }
+    }
+
+    document.getElementById("dismissRingBtn").addEventListener("click", stopRingtone);
+    document.getElementById("previewRingBtn").addEventListener("click", () => {
+      const kind = document.getElementById("ringtoneSelect").value;
+      localStorage.setItem("bus18_ringtone", kind);
+      playRingPattern(kind);
+    });
+    document.getElementById("testPre10Btn").addEventListener("click", () => startRingtone("테스트: 출발 10분 전 벨소리"));
+    document.getElementById("soundTestBtn").addEventListener("click", () => {
+      playTone(659.25, 0.16, 0, "sine", 0.2);
+      playTone(880, 0.22, 0.18, "sine", 0.2);
+    });
+    document.getElementById("refreshWeatherBtn").addEventListener("click", loadWeather);
+    document.getElementById("toggleMonitorBtn").addEventListener("click", (e) => {
+      monitoring = !monitoring;
+      e.target.textContent = monitoring ? "모니터링 중지" : "모니터링 시작";
+      ensureAudio();
+    });
+
+    const savedTone = localStorage.getItem("bus18_ringtone");
+    if (savedTone) document.getElementById("ringtoneSelect").value = savedTone;
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    updateClockAndSchedule();
+    loadWeather();
+    setInterval(updateClockAndSchedule, 1000);
+    setInterval(loadWeather, 1800000);
+  </script>
+</body>
+</html>
